@@ -74,9 +74,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
 .ref-menu li button:hover, .ref-menu li button:focus-visible { background: #394559; }
 .ref-menu li button:focus-visible { outline-offset: -2px; }
 .ref-menu li button[aria-current=true] { color: var(--accent); }
-@media(max-width:850px) {
-  .ref-menu { position: fixed; top: auto; inset-inline: 12px; width: auto; margin-top: 6px; }
-}
+.workspace-views { display: none; }
 .file-picker { position: relative; flex: 0 0 auto; }
 .file-picker > summary { cursor: pointer; color: var(--accent); font-size: 12px; }
 .file-dialog { display: grid; gap: 7px; position: absolute; top: 100%; right: 0; z-index: 5; width: min(260px, 80vw); padding: 9px; margin-top: 6px; border: 1px solid #4d5a6e; border-radius: 4px; background: var(--toolbar); }
@@ -93,9 +91,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
 .titles > *, .fallback-sql > * { min-width: 0; }
 .titles > :first-child, .fallback-sql > :first-child { border-right: 1px solid var(--line); }
 .editor-area { position: relative; flex: 1; min-height: 0; }
-.editor-mount, .source textarea { position: absolute; inset: 0; width: 100%; height: 100%; }
-.source textarea { border: 0; resize: none; background: var(--editor); color: var(--text); padding: 12px; font: 13px/22px var(--mono); tab-size: 2; }
+.editor-mount, #shorthand { position: absolute; inset: 0; width: 100%; height: 100%; }
+#shorthand { border: 0; resize: none; background: var(--editor); color: var(--text); padding: 12px; font: 13px/22px var(--mono); tab-size: 2; }
 .diff-mount { position: absolute; inset: 0; }
+#diff-editor .codicon-diff-insert::before, #diff-editor .codicon-diff-remove::before { font: bold 13px var(--mono); }
+#diff-editor .codicon-diff-insert::before { content: '+'; }
+#diff-editor .codicon-diff-remove::before { content: '−'; }
 .fallback-sql { position: absolute; inset: 0; }
 [hidden] { display: none !important; }
 .code { height: 100%; overflow: auto; margin: 0; padding: 12px 0; font: 12px/22px var(--mono); background: var(--editor); }
@@ -116,49 +117,84 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
 .frame { display: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
 @media(max-width:850px) {
-  .toolbar { align-items: flex-start; flex-wrap: wrap; gap: 7px 12px; }
-  .ref-form { justify-content: flex-start; flex-basis: 100%; flex-wrap: wrap; }
-  input[type=text] { width: clamp(88px, 21vw, 180px); }
-}
-@media(max-width:700px) {
-  .workspace { grid-template-columns: minmax(0,1fr); }
-  .source { height: 255px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .output-pane { min-height: 480px; }
-  .source .pane-head { min-height: 45px; }
-  .output-head { flex-wrap: wrap; min-height: 58px; }
-  .file-dialog { right: auto; left: 0; }
+  .workbench { height: 100dvh; min-height: 370px; }
+  .toolbar { position: relative; z-index: 5; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; padding: 8px 12px 10px; }
+  .toolbar h1 { font-size: 16px; }
+  #run { grid-area: 1 / 2; min-height: 36px; }
+  .ref-form { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  .ref { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 4px; }
+  .ref + .ref { grid-template-columns: minmax(0,1fr) auto auto; }
+  .ref label, .ref details { grid-row: 1; }
+  .ref input[type=text] { grid-area: 2 / 1 / 3 / -1; width: 100%; min-height: 36px; font-size: 16px; }
+  .ref details { position: static; }
+  .ref summary { padding: 6px 2px; }
+  .ref-menu, .file-dialog { top: 100%; inset-inline: 12px; width: auto; margin: 0; max-height: min(50dvh,360px); overflow: auto; }
+  .ref-menu li button { min-height: 36px; }
+  .workspace-views { display: flex; align-items: center; gap: 4px; padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .workspace-views > button[aria-pressed] { align-self: stretch; min-height: 42px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); }
+  .workspace-views > button[aria-pressed=true] { color: var(--text); border-bottom-color: var(--accent); }
+  .workspace-views #share { margin-left: auto; min-height: 32px; font-size: 12px; }
+  .workspace { display: flex; min-height: 140px; }
+  .workspace > section { flex: 1; min-height: 0; border: 0; }
+  .workbench[data-view="source"] .output-pane, .workbench[data-view="results"] .source, .source .pane-head { display: none; }
+  #shorthand { font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .output-head { padding: 6px 10px; min-height: 48px; }
+  .output-head > div { min-width: 0; }
+  .output-head .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .output-head button { min-height: 32px; }
+  .fallback-sql { grid-template-columns: minmax(0,1fr); grid-template-rows: repeat(2,minmax(0,1fr)); }
+  .fallback-sql .code { padding: 6px 0; border: 0; }
+  .fallback-sql .code + .code { border-top: 1px solid var(--line); }
+  .code::before { display: block; content: attr(aria-label); color: var(--muted); padding: 0 10px; }
+  .code .line { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .details { padding-inline: 8px; }
   .status-bar > :last-child { display: none; }
+}
+@media(max-width:500px) {
+  .output-head { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 3px; padding: 5px 8px; }
+  .output-head > div { display: contents; }
+  .output-head h2 { grid-column: 1 / -1; }
+  .output-head .meta { margin: 0; }
+  .output-head button { padding: 3px 5px; }
+}
+@media(max-width:850px) and (pointer:coarse) {
+  #run, .ref input[type=text], .workspace-views #share, .output-head button { min-height: 40px; }
+  .ref summary, .details summary { padding-block: 8px; }
 }
 </style>
 </head>
 <body>
-<div class="workbench">
+<div class="workbench" data-view="source">
   <header class="toolbar">
     <h1>Quick SQL Compare</h1>
     <form id="compare" class="ref-form">
       <div class="ref">
         <label for="baseline">Base</label>
         <input id="baseline" type="text" value="main" spellcheck="false" aria-describedby="ref-help">
-        <details class="file-picker"><summary>File</summary><div class="file-dialog"><input id="baseline-file" type="file" accept=".js,.mjs" aria-label="Baseline JavaScript bundle"><button type="button" id="baseline-clear" disabled>Use ref</button></div></details>
+        <details class="file-picker" name="ref-options"><summary>File</summary><div class="file-dialog"><input id="baseline-file" type="file" accept=".js,.mjs" aria-label="Baseline JavaScript bundle"><button type="button" id="baseline-clear" disabled>Use ref</button></div></details>
       </div>
       <div class="ref">
         <label for="candidate">Compare</label>
         <input id="candidate" type="text" value="#91" spellcheck="false" aria-describedby="ref-help">
-        <details class="ref-picker" id="candidate-picker">
+        <details class="ref-picker" id="candidate-picker" name="ref-options">
           <summary aria-label="Browse branches and pull requests">Refs</summary>
           <div class="ref-menu">
             <p id="ref-menu-status" class="ref-menu-status" role="status"></p>
             <div id="ref-choices"></div>
           </div>
         </details>
-        <details class="file-picker"><summary>File</summary><div class="file-dialog"><input id="candidate-file" type="file" accept=".js,.mjs" aria-label="Candidate JavaScript bundle"><button type="button" id="candidate-clear" disabled>Use ref</button></div></details>
+        <details class="file-picker" name="ref-options"><summary>File</summary><div class="file-dialog"><input id="candidate-file" type="file" accept=".js,.mjs" aria-label="Candidate JavaScript bundle"><button type="button" id="candidate-clear" disabled>Use ref</button></div></details>
       </div>
-      <button type="submit" class="primary" id="run" aria-keyshortcuts="Control+Enter Meta+Enter">Compare SQL</button>
       <span class="sr-only" id="ref-help">GitHub branch, tag, commit, pull request such as #91, or public fork such as owner/quicksql@branch. File loads a local ESM bundle.</span>
     </form>
+    <button type="submit" form="compare" class="primary" id="run" aria-keyshortcuts="Control+Enter Meta+Enter">Compare SQL</button>
   </header>
+  <div class="workspace-views" id="workspace-views" role="group" aria-label="Workspace view">
+    <button type="button" aria-controls="source" aria-pressed="true">Input</button>
+    <button type="button" aria-controls="results" aria-pressed="false">SQL diff</button>
+  </div>
   <main class="workspace">
-    <section class="source" aria-labelledby="source-title">
+    <section class="source" id="source" aria-labelledby="source-title">
       <div class="pane-head"><div><h2 class="pane-title" id="source-title">input.qsql</h2><p id="input-help">⌘/Ctrl+Enter to compare</p></div><button type="button" id="share" aria-live="polite">Copy demo link</button></div>
       <div class="editor-area">
         <div id="source-editor" class="editor-mount" hidden></div>
@@ -207,6 +243,30 @@ let compiler;
 let sourceEditor;
 let diffModels;
 let lastOutput = ['', ''];
+
+const compactLayout = matchMedia('(max-width:850px)');
+const views = field('workspace-views');
+const shareHome = field('share').parentElement;
+
+function placeShareButton() {
+  (compactLayout.matches ? views : shareHome).append(field('share'));
+}
+compactLayout.addEventListener('change', placeShareButton);
+placeShareButton();
+
+function showWorkspaceView(view) {
+  const moveFocus = compactLayout.matches && field('source').contains(document.activeElement);
+  views.closest('.workbench').dataset.view = view;
+  for (const button of views.querySelectorAll('[aria-controls]')) {
+    const active = button.getAttribute('aria-controls') === view;
+    button.setAttribute('aria-pressed', String(active));
+    if (active && moveFocus) button.focus();
+  }
+}
+views.addEventListener('click', event => {
+  const button = event.target.closest('button[aria-controls]');
+  if (button) showWorkspaceView(button.getAttribute('aria-controls'));
+});
 
 async function loadDemo() {
   const query = new URLSearchParams(location.search);
@@ -316,27 +376,49 @@ async function mountEditors() {
       value: input.value,
       language: 'quicksql',
       ariaLabel: 'Quick SQL shorthand',
-      wordWrap: 'off',
+      wordWrap: compactLayout.matches ? 'on' : 'off',
+      lineNumbersMinChars: 3,
       insertSpaces: true
     });
     sourceEditor.onDidChangeModelContent(() => { input.value = sourceEditor.getValue(); });
     sourceEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, submitComparison);
 
-    const wideScreen = matchMedia('(min-width: 950px)');
+    function diffLayout(inline) {
+      return {
+        renderSideBySide: !inline,
+        useInlineViewWhenSpaceIsLimited: false,
+        diffWordWrap: inline ? 'on' : 'off',
+        wordWrap: inline ? 'on' : 'off',
+        wrappingIndent: 'none',
+        lineNumbers: inline ? 'off' : 'on',
+        lineNumbersMinChars: 3,
+        glyphMargin: false,
+        folding: !inline,
+        renderIndicators: inline,
+        renderOverviewRuler: !inline
+      };
+    }
+    let inline = output.clientWidth < 820;
     const diffEditor = monaco.editor.createDiffEditor(output, {
       ...options,
+      ...diffLayout(inline),
       readOnly: true,
-      renderSideBySide: wideScreen.matches,
       ignoreTrimWhitespace: true,
       enableSplitViewResizing: true,
-      renderIndicators: false,
       originalAriaLabel: 'Baseline SQL',
       modifiedAriaLabel: 'Candidate SQL'
     });
     const original = monaco.editor.createModel(lastOutput[0], 'sql');
     const modified = monaco.editor.createModel(lastOutput[1], 'sql');
     diffEditor.setModel({ original, modified });
-    wideScreen.addEventListener('change', event => diffEditor.updateOptions({renderSideBySide: event.matches}));
+    const resizeDiff = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (!width || inline === (width < 820)) return;
+      inline = width < 820;
+      diffEditor.updateOptions(diffLayout(inline));
+    });
+    resizeDiff.observe(output);
+    compactLayout.addEventListener('change', event => sourceEditor.updateOptions({ wordWrap: event.matches ? 'on' : 'off' }));
     diffModels = [original, modified];
     input.hidden = true;
     field('fallback-sql').hidden = true;
@@ -659,6 +741,7 @@ field('compare').addEventListener('submit', async event => {
   const run = field('run');
   const status = field('status');
   const input = field('shorthand').value;
+  showWorkspaceView('results');
   run.disabled = true;
   field('results').setAttribute('aria-busy','true');
   status.classList.remove('error');
