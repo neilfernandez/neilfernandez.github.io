@@ -88,7 +88,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
 .pane-head, .output-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; min-height: 59px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .pane-title { margin: 0; font: 600 12px/1.3 var(--mono); }
 .output-head p, .pane-head p { margin: 4px 0 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
-.output-head button { align-self: center; font-size: 11px; }
+.output-head button, .pane-head button { align-self: center; font-size: 11px; }
 .titles, .fallback-sql { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .titles > *, .fallback-sql > * { min-width: 0; }
 .titles > :first-child, .fallback-sql > :first-child { border-right: 1px solid var(--line); }
@@ -159,12 +159,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
   </header>
   <main class="workspace">
     <section class="source" aria-labelledby="source-title">
-      <div class="pane-head"><div><h2 class="pane-title" id="source-title">input.qsql</h2><p id="input-help">⌘/Ctrl+Enter to compare</p></div></div>
+      <div class="pane-head"><div><h2 class="pane-title" id="source-title">input.qsql</h2><p id="input-help">⌘/Ctrl+Enter to compare</p></div><button type="button" id="share" aria-live="polite">Copy demo link</button></div>
       <div class="editor-area">
         <div id="source-editor" class="editor-mount" hidden></div>
-        <textarea id="shorthand" aria-label="Quick SQL shorthand" aria-describedby="input-help" spellcheck="false" wrap="off">invoices
-  invoice discount number
-  invoice number</textarea>
+        <textarea id="shorthand" aria-label="Quick SQL shorthand" aria-describedby="input-help" spellcheck="false" wrap="off">venues
+  name vc80 /nn
+
+concerts
+  title vc120 /nn
+  show_date date
+  venue_id /fk venues /nn</textarea>
       </div>
     </section>
     <section class="output-pane" id="results" aria-label="Generated SQL comparison">
@@ -203,6 +207,73 @@ let compiler;
 let sourceEditor;
 let diffModels;
 let lastOutput = ['', ''];
+
+async function loadDemo() {
+  const query = new URLSearchParams(location.search);
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  for (const [key, id] of [['base', 'baseline'], ['compare', 'candidate']]) {
+    const ref = fragment.get(key) ?? query.get(key);
+    if (ref !== null) field(id).value = ref;
+  }
+
+  const input = field('shorthand');
+  const text = fragment.get('input') ?? query.get('input');
+  if (text !== null) {
+    input.value = text;
+    return;
+  }
+  if (!query.has('file')) return;
+
+  input.value = '';
+  input.readOnly = true;
+  field('run').disabled = field('share').disabled = true;
+  const status = field('status');
+  status.textContent = 'Loading example file…';
+  try {
+    const path = query.get('file').trim();
+    const url = new URL(path, location.href);
+    if (!path || !(url.protocol === 'https:' || (url.protocol === 'http:' && url.origin === location.origin))) {
+      throw new Error('Use a relative file path or an HTTPS URL.');
+    }
+    const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('The file server returned HTTP ' + response.status + '.');
+    if (/text\/html/i.test(response.headers.get('content-type') || '')) throw new Error('Use the raw text file URL.');
+    input.value = await response.text();
+    status.textContent = 'Example loaded.';
+  } catch (error) {
+    status.textContent = 'Could not load the example. ' + (error instanceof TypeError ? 'Check the URL and whether the host allows cross-origin reads.' : error.message);
+    status.classList.add('error');
+  } finally {
+    input.readOnly = false;
+    field('run').disabled = field('share').disabled = false;
+  }
+}
+
+field('share').addEventListener('click', async () => {
+  const status = field('status');
+  if (field('baseline-file').files.length || field('candidate-file').files.length) {
+    status.textContent = 'Select GitHub refs for both versions to share this comparison.';
+    return;
+  }
+  const link = new URL(location.pathname, location.origin);
+  link.hash = new URLSearchParams({
+    input: field('shorthand').value,
+    base: field('baseline').value,
+    compare: field('candidate').value
+  }).toString();
+  try {
+    await navigator.clipboard.writeText(link.href);
+    field('share').textContent = 'Link copied';
+    setTimeout(() => { field('share').textContent = 'Copy demo link'; }, 1600);
+  } catch {
+    window.prompt('Copy this demo link', link.href);
+  }
+});
+
+// Following a second inline demo on this page can be a fragment-only navigation.
+window.addEventListener('hashchange', event => {
+  if ([event.oldURL, event.newURL].some(url => new URLSearchParams(new URL(url).hash.slice(1)).has('input'))) location.reload();
+});
 
 async function mountEditors() {
   const monaco = await import('https://cdn.jsdelivr.net/npm/monaco-editor@0.43.0/+esm');
@@ -733,7 +804,7 @@ document.addEventListener('pointerdown', event => {
   if (refPicker.open && !refPicker.contains(event.target)) refPicker.open = false;
 });
 
-mountEditors().catch(error => console.warn('Monaco unavailable. Using the built-in editor.', error));
+loadDemo().then(mountEditors).catch(error => console.warn('Monaco unavailable. Using the built-in editor.', error));
 </script>
 </body>
 </html>

@@ -1,0 +1,5 @@
+books
+  title vc200 /nn
+  author vc100
+  synopsis clob
+  embedding vector(384, float32)
