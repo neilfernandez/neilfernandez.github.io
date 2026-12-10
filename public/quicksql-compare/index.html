@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Quick SQL Compare</title>
+<style>
+:root {
+  color-scheme: dark;
+  --surface: #191d24;
+  --editor: #14181e;
+  --toolbar: #222731;
+  --line: #343c49;
+  --text: #e5eaf1;
+  --muted: #afbacb;
+  --accent: #96b9ff;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 0; background: var(--editor); color: var(--text); font: 13px/1.5 system-ui, sans-serif; }
+.workbench { display: flex; flex-direction: column; min-height: 100dvh; }
+.toolbar { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 9px 13px; background: var(--toolbar); border-bottom: 1px solid var(--line); }
+h1 { flex: 0 0 auto; margin: 0; font-size: 15px; font-weight: 660; }
+.ref-form { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 1; min-width: 0; }
+.ref { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ref label { flex: 0 0 auto; color: var(--muted); }
+input, button, textarea, summary { font: inherit; }
+input[type=text] { width: clamp(92px, 13vw, 225px); min-width: 0; padding: 5px 7px; color: var(--text); background: var(--editor); border: 1px solid #4d5a6e; border-radius: 4px; font: 12px var(--mono); }
+input[readonly] { color: var(--muted); }
+button { flex: 0 0 auto; padding: 5px 8px; border: 1px solid #4d5a6e; border-radius: 4px; color: var(--text); background: #2b3340; cursor: pointer; }
+button:hover { background: #394559; }
+button:disabled { cursor: default; opacity: .48; }
+.primary { font-weight: 680; background: #aac7ff; border-color: #aac7ff; color: #142744; }
+.primary:hover { background: #c3d7ff; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible, pre:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ref-picker { flex: 0 0 auto; position: relative; }
+.ref-picker > summary { color: var(--accent); cursor: pointer; font-size: 12px; }
+.ref-picker > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ref-menu {
+  position: absolute;
+  z-index: 8;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 342px;
+  max-height: min(460px, 66vh);
+  overflow: auto;
+  border: 1px solid #4d5a6e;
+  border-radius: 4px;
+  background: var(--toolbar);
+  box-shadow: 0 8px 20px #0007;
+}
+.ref-menu-status, .ref-menu h3 {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--muted);
+  font: 11px/1.4 var(--mono);
+}
+.ref-menu-status { border-bottom: 1px solid var(--line); }
+.ref-menu h3 { background: var(--surface); }
+.ref-menu ul { list-style: none; padding: 3px 0; margin: 0; }
+.ref-menu li { min-width: 0; }
+.ref-menu li button {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  padding: 6px 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font: 12px/1.4 var(--mono);
+  background: transparent;
+}
+.ref-menu li button:hover, .ref-menu li button:focus-visible { background: #394559; }
+.ref-menu li button:focus-visible { outline-offset: -2px; }
+.ref-menu li button[aria-current=true] { color: var(--accent); }
+@media(max-width:850px) {
+  .ref-menu { position: fixed; top: auto; inset-inline: 12px; width: auto; margin-top: 6px; }
+}
+.file-picker { position: relative; flex: 0 0 auto; }
+.file-picker > summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+.file-dialog { display: grid; gap: 7px; position: absolute; top: 100%; right: 0; z-index: 5; width: min(260px, 80vw); padding: 9px; margin-top: 6px; border: 1px solid #4d5a6e; border-radius: 4px; background: var(--toolbar); }
+.file-dialog input { width: 100%; }
+.file-dialog button { justify-self: start; }
+.workspace { display: grid; grid-template-columns: minmax(270px, 34fr) minmax(0, 66fr); flex: 1; min-height: 520px; }
+.source { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line); }
+.output-pane { display: flex; flex-direction: column; min-width: 0; }
+.pane-head, .output-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; min-height: 59px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.pane-title { margin: 0; font: 600 12px/1.3 var(--mono); }
+.output-head p, .pane-head p { margin: 4px 0 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.output-head button { align-self: center; font-size: 11px; }
+.titles, .fallback-sql { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.titles > *, .fallback-sql > * { min-width: 0; }
+.titles > :first-child, .fallback-sql > :first-child { border-right: 1px solid var(--line); }
+.editor-area { position: relative; flex: 1; min-height: 0; }
+.editor-mount, .source textarea { position: absolute; inset: 0; width: 100%; height: 100%; }
+.source textarea { border: 0; resize: none; background: var(--editor); color: var(--text); padding: 12px; font: 13px/22px var(--mono); tab-size: 2; }
+.diff-mount { position: absolute; inset: 0; }
+.fallback-sql { position: absolute; inset: 0; }
+[hidden] { display: none !important; }
+.code { height: 100%; overflow: auto; margin: 0; padding: 12px 0; font: 12px/22px var(--mono); background: var(--editor); }
+.code:empty::before { content: 'Run Compare to generate SQL.'; color: var(--muted); padding: 0 12px; }
+.line { display: block; min-width: max-content; padding-right: 12px; }
+.line::before { content: attr(data-line); display: inline-block; text-align: right; width: 3ch; margin: 0 12px 0 8px; color: var(--muted); user-select: none; }
+.line.removed { background: #492a32; }
+.line.added { background: #244237; }
+.diagnostic-strip { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); border-top: 1px solid var(--line); background: var(--surface); }
+.details { min-width: 0; padding: 5px 10px; }
+.details:first-child { border-right: 1px solid var(--line); }
+.details summary { cursor: pointer; font-size: 11px; color: var(--muted); }
+.details ul { margin: 5px 0; padding-left: 19px; max-height: 140px; overflow: auto; color: #ffb9b6; overflow-wrap: anywhere; }
+.failure { flex: 0 0 auto; padding: 5px 11px; margin: 0; color: #ffb9b6; background: #35232a; overflow-wrap: anywhere; }
+.status-bar { min-height: 29px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 20px; padding: 4px 11px; border-top: 1px solid var(--line); background: var(--toolbar); color: var(--muted); font-size: 11px; }
+.status { margin: 0; }.status.error { color: #ffb9b6; }
+.meta a { color: var(--accent); }
+.frame { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+@media(max-width:850px) {
+  .toolbar { align-items: flex-start; flex-wrap: wrap; gap: 7px 12px; }
+  .ref-form { justify-content: flex-start; flex-basis: 100%; flex-wrap: wrap; }
+  input[type=text] { width: clamp(88px, 21vw, 180px); }
+}
+@media(max-width:700px) {
+  .workspace { grid-template-columns: minmax(0,1fr); }
+  .source { height: 255px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .output-pane { min-height: 480px; }
+  .source .pane-head { min-height: 45px; }
+  .output-head { flex-wrap: wrap; min-height: 58px; }
+  .file-dialog { right: auto; left: 0; }
+  .status-bar > :last-child { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="workbench">
+  <header class="toolbar">
+    <h1>Quick SQL Compare</h1>
+    <form id="compare" class="ref-form">
+      <div class="ref">
+        <label for="baseline">Base</label>
+        <input id="baseline" type="text" value="main" spellcheck="false" aria-describedby="ref-help">
+        <details class="file-picker"><summary>File</summary><div class="file-dialog"><input id="baseline-file" type="file" accept=".js,.mjs" aria-label="Baseline JavaScript bundle"><button type="button" id="baseline-clear" disabled>Use ref</button></div></details>
+      </div>
+      <div class="ref">
+        <label for="candidate">Compare</label>
+        <input id="candidate" type="text" value="#91" spellcheck="false" aria-describedby="ref-help">
+        <details class="ref-picker" id="candidate-picker">
+          <summary aria-label="Browse branches and pull requests">Refs</summary>
+          <div class="ref-menu">
+            <p id="ref-menu-status" class="ref-menu-status" role="status"></p>
+            <div id="ref-choices"></div>
+          </div>
+        </details>
+        <details class="file-picker"><summary>File</summary><div class="file-dialog"><input id="candidate-file" type="file" accept=".js,.mjs" aria-label="Candidate JavaScript bundle"><button type="button" id="candidate-clear" disabled>Use ref</button></div></details>
+      </div>
+      <button type="submit" class="primary" id="run" aria-keyshortcuts="Control+Enter Meta+Enter">Compare SQL</button>
+      <span class="sr-only" id="ref-help">GitHub branch, tag, commit, pull request such as #91, or public fork such as owner/quicksql@branch. File loads a local ESM bundle.</span>
+    </form>
+  </header>
+  <main class="workspace">
+    <section class="source" aria-labelledby="source-title">
+      <div class="pane-head"><div><h2 class="pane-title" id="source-title">input.qsql</h2><p id="input-help">⌘/Ctrl+Enter to compare</p></div></div>
+      <div class="editor-area">
+        <div id="source-editor" class="editor-mount" hidden></div>
+        <textarea id="shorthand" aria-label="Quick SQL shorthand" aria-describedby="input-help" spellcheck="false" wrap="off">invoices
+  invoice discount number
+  invoice number</textarea>
+      </div>
+    </section>
+    <section class="output-pane" id="results" aria-label="Generated SQL comparison">
+      <div class="titles">
+        <div class="output-head"><div><h2 class="pane-title">baseline.sql</h2><p class="meta" id="baseline-meta"></p></div><button id="baseline-copy" disabled type="button">Copy SQL</button></div>
+        <div class="output-head"><div><h2 class="pane-title">candidate.sql</h2><p class="meta" id="candidate-meta"></p></div><button id="candidate-copy" disabled type="button">Copy SQL</button></div>
+      </div>
+      <p class="failure" id="baseline-failure" hidden></p>
+      <p class="failure" id="candidate-failure" hidden></p>
+      <div class="editor-area">
+        <div id="diff-editor" class="diff-mount" hidden></div>
+        <div id="fallback-sql" class="fallback-sql">
+          <pre class="code" id="baseline-sql" tabindex="0" aria-label="Baseline generated SQL"></pre>
+          <pre class="code" id="candidate-sql" tabindex="0" aria-label="Candidate generated SQL"></pre>
+        </div>
+      </div>
+      <div class="diagnostic-strip">
+        <div class="details"><details id="baseline-diagnostics" hidden><summary></summary><ul></ul></details></div>
+        <div class="details"><details id="candidate-diagnostics" hidden><summary></summary><ul></ul></details></div>
+      </div>
+    </section>
+  </main>
+  <footer class="status-bar">
+    <p id="status" class="status" role="status" aria-live="polite">Ready</p>
+    <span>Quick SQL → Oracle SQL · Diff omits alignment spacing and the generated footer</span>
+  </footer>
+</div>
+
+<script>
+'use strict';
+const esbuildBase = 'https://cdn.jsdelivr.net/npm/esbuild-wasm@0.25.10/';
+const field = id => document.getElementById(id);
+const refCache = new Map();
+const bundleCache = new Map();
+let compiler;
+let sourceEditor;
+let diffModels;
+let lastOutput = ['', ''];
+
+async function mountEditors() {
+  const monaco = await import('https://cdn.jsdelivr.net/npm/monaco-editor@0.43.0/+esm');
+  monaco.languages.register({ id: 'quicksql' });
+  monaco.languages.setMonarchTokensProvider('quicksql', {
+    ignoreCase: true,
+    tokenizer: { root: [
+      [/--.*$|\[[^\]]*\]/, 'comment'],
+      [/'(?:''|[^'])*'|"(?:[^"]|"")*"/, 'string'],
+      [/\/[a-z][\w-]*|^\s*#\s*[\w-]+/, 'keyword'],
+      [/\b(?:number|num|int|integer|date|timestamp|file|blob|clob|json|boolean|char|varchar2?|vc\d*k?|vector\d*k?|vect\d*k?)\b/, 'type'],
+      [/\b\d+\b/, 'number']
+    ] }
+  });
+
+  const options = {
+    theme: 'vs-dark',
+    automaticLayout: true,
+    minimap: { enabled: false },
+    fontSize: 13,
+    lineHeight: 22,
+    fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+    scrollBeyondLastLine: false,
+    padding: { top: 10, bottom: 10 },
+    tabSize: 2
+  };
+  const input = field('shorthand');
+  const source = field('source-editor');
+  const output = field('diff-editor');
+  source.hidden = false;
+  output.hidden = false;
+
+  try {
+    sourceEditor = monaco.editor.create(source, {
+      ...options,
+      value: input.value,
+      language: 'quicksql',
+      ariaLabel: 'Quick SQL shorthand',
+      wordWrap: 'off',
+      insertSpaces: true
+    });
+    sourceEditor.onDidChangeModelContent(() => { input.value = sourceEditor.getValue(); });
+    sourceEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, submitComparison);
+
+    const wideScreen = matchMedia('(min-width: 950px)');
+    const diffEditor = monaco.editor.createDiffEditor(output, {
+      ...options,
+      readOnly: true,
+      renderSideBySide: wideScreen.matches,
+      ignoreTrimWhitespace: true,
+      enableSplitViewResizing: true,
+      renderIndicators: false,
+      originalAriaLabel: 'Baseline SQL',
+      modifiedAriaLabel: 'Candidate SQL'
+    });
+    const original = monaco.editor.createModel(lastOutput[0], 'sql');
+    const modified = monaco.editor.createModel(lastOutput[1], 'sql');
+    diffEditor.setModel({ original, modified });
+    wideScreen.addEventListener('change', event => diffEditor.updateOptions({renderSideBySide: event.matches}));
+    diffModels = [original, modified];
+    input.hidden = true;
+    field('fallback-sql').hidden = true;
+  } catch (error) {
+    sourceEditor?.dispose();
+    sourceEditor = null;
+    source.hidden = true;
+    output.hidden = true;
+    throw error;
+  }
+}
+
+function submitComparison() {
+  if (!field('run').disabled) field('compare').requestSubmit();
+}
+
+async function fetchResource(url) {
+  const response = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(18000) });
+  if (!response.ok) {
+    if (response.status === 403 || response.status === 429) throw new Error('GitHub or the package CDN denied the request. Wait and retry, or select a local bundle.');
+    throw new Error('Could not load ' + decodeURIComponent(new URL(url).pathname) + ' (HTTP ' + response.status + ').');
+  }
+  return response;
+}
+
+function parseRef(value) {
+  let input = value.trim();
+  if (/^https:\/\/github\.com\//i.test(input)) {
+    const pr = new URL(input).pathname.match(/^\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:\/|$)/);
+    if (!pr) throw new Error('For GitHub URLs, enter a pull request link.');
+    input = pr[1] + '@#' + pr[2];
+  }
+  const match = input.match(/^([\w.-]+\/[\w.-]+)@(.+)$/);
+  const repo = match?.[1] || 'oracle/quicksql';
+  const ref = match?.[2] || input;
+  if (repo.split('/').some(part => part === '..' || part === '.')) throw new Error('Enter a valid GitHub repository.');
+  if (!ref || ref === '@' || ref.includes('@{') || /[\x00-\x20\x7f~^:?*\[\\]/.test(ref) ||
+      ref.split('/').some(part => !part || part === '..' || part === '.')) {
+    throw new Error('Enter a branch, tag, commit, or PR number.');
+  }
+  const gitPr = ref.match(/^refs\/pull\/(\d+)\/head$/);
+  const pull = ref.startsWith('#') ? ref.slice(1) : gitPr?.[1];
+  return { repo, ref, pull };
+}
+
+async function resolveRef(selection) {
+  const api = 'https://api.github.com/repos/' + selection.repo;
+  // Resolve on every comparison so moving branches never use stale commits.
+  const route = selection.pull ? '/pulls/' + selection.pull : '/commits/' + encodeURIComponent(selection.ref);
+  if (/^[a-f0-9]{40}$/i.test(selection.ref)) {
+    return { ...selection, sha: selection.ref, gitRef: selection.ref, sourceRepo: selection.repo };
+  }
+  const response = await fetch(api + route, { credentials: 'omit', signal: AbortSignal.timeout(10000) });
+  if (response.status === 403 || response.status === 429) {
+    // GitHub's unauthenticated API has a shared rate limit on some networks.
+    const gitRef = selection.pull ? 'refs/pull/' + selection.pull + '/head' : selection.ref;
+    return { ...selection, gitRef, sourceRepo: selection.repo };
+  }
+  if (!response.ok) throw new Error('GitHub could not resolve ' + selection.ref + ' (HTTP ' + response.status + ').');
+  const data = await response.json();
+  const sha = selection.pull ? data.head?.sha : data.sha;
+  if (!/^[a-f0-9]{40}$/i.test(sha)) throw new Error('GitHub did not return a commit for this ref.');
+  const headRepo = selection.pull ? data.head?.repo?.full_name : selection.repo;
+  return { ...selection, sha, gitRef: sha, sourceRepo: headRepo || selection.repo };
+}
+
+function initializeCompiler() {
+  if (!compiler) {
+    compiler = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = esbuildBase + 'lib/browser.min.js';
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('Could not load the browser compiler. Check access to cdn.jsdelivr.net or select a local bundle.'));
+      document.head.append(script);
+    }).then(() => window.esbuild.initialize({ wasmURL: esbuildBase + 'esbuild.wasm' })).catch(error => { compiler = null; throw error; });
+  }
+  return compiler;
+}
+
+async function buildCommit(ref) {
+  const refPath = ref.gitRef.split('/').map(encodeURIComponent).join('/');
+  const root = new URL('https://raw.githubusercontent.com/' + ref.sourceRepo + '/' + refPath + '/');
+  const [pkg, lock] = await Promise.all(['package.json','package-lock.json'].map(async name => (await fetchResource(new URL(name, root))).json()));
+  const chance = lock.packages?.['node_modules/chance']?.version || lock.dependencies?.chance?.version;
+  if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(chance)) throw new Error('This ref does not pin a supported Chance package. Build it locally and select dist/quick-sql.js.');
+  const chanceURL = 'https://cdn.jsdelivr.net/npm/chance@' + chance + '/chance.js';
+  await initializeCompiler();
+
+  // Bundle source at the resolved SHA, as a checked-in dist file can lag its source.
+  const bundle = await window.esbuild.build({
+    entryPoints: ['src/ddl.js'],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'browser',
+    define: { __PACKAGE_VERSION__: JSON.stringify(pkg.version) },
+    plugins: [{
+      name: 'quicksql-source',
+      setup(build) {
+        build.onResolve({ filter: /.*/ }, args => {
+          if (args.path === 'chance') return { path: chanceURL, namespace: 'remote' };
+          const entry = args.kind === 'entry-point';
+          if (!entry && !/^\.{1,2}\//.test(args.path)) return { errors: [{ text: 'Unsupported source import ' + args.path }] };
+          const url = new URL(args.path, entry ? root : args.importer);
+          if (!url.href.startsWith(root.href) || !/\.(?:js|json)$/.test(url.pathname) || url.search || url.hash) {
+            return { errors: [{ text: 'Unsupported source path ' + args.path }] };
+          }
+          return { path: url.href, namespace: 'remote' };
+        });
+        build.onLoad({ filter: /.*/, namespace: 'remote' }, async ({ path }) => ({
+          contents: await (await fetchResource(path)).text(),
+          loader: path.endsWith('.json') ? 'json' : 'js'
+        }));
+      }
+    }]
+  });
+  return bundle.outputFiles[0].text;
+}
+
+async function getBundle(side) {
+  const local = field(side + '-file').files[0];
+  if (local) {
+    if (local.size > 4_000_000) throw new Error('This local bundle exceeds the 4 MB limit.');
+    return { title: local.name, code: await local.text() };
+  }
+  const selection = parseRef(field(side).value);
+  const key = selection.repo + '@' + selection.ref;
+  if (!refCache.has(key)) refCache.set(key, resolveRef(selection));
+  const ref = await refCache.get(key);
+  const commit = ref.sourceRepo + '@' + ref.sha;
+  if (ref.sha && !bundleCache.has(commit)) {
+    const pending = buildCommit(ref).catch(error => { bundleCache.delete(commit); throw error; });
+    bundleCache.set(commit, pending);
+  }
+  return {
+    title: ref.sha ? selection.ref + ' · ' + ref.sha.slice(0,7) : selection.ref + ' · live ref, SHA unavailable',
+    url: ref.sha ? 'https://github.com/' + ref.sourceRepo + '/commit/' + ref.sha : null,
+    code: await (ref.sha ? bundleCache.get(commit) : buildCommit(ref))
+  };
+}
+
+function workerMain() {
+  // Chance's legacy worker loader assumes a non-module script.
+  self.importScripts = undefined;
+  self.onmessage = async ({ data }) => {
+    const url = URL.createObjectURL(new Blob([data.code], { type: 'text/javascript' }));
+    try {
+      const module = await import(url);
+      const QuickSQL = module.quicksql || module.default?.quicksql || module.default;
+      if (typeof QuickSQL !== 'function') throw new Error('This bundle does not export Quick SQL.');
+      const parser = new QuickSQL(data.input);
+      const sql = parser.getDDL();
+      const diagnostics = typeof parser.getErrors === 'function' ? parser.getErrors(data.input).map(item => ({
+        message: String(item.message || item),
+        line: Number.isInteger(item.from?.line) ? item.from.line + 1 : null
+      })) : null;
+      if (typeof sql !== 'string' || sql.length > 4_000_000) throw new Error('Output exceeds the comparison limit.');
+      self.postMessage({ sql, diagnostics });
+    } catch (error) {
+      self.postMessage({ error: String(error.message || error) });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+}
+
+function sandboxMain(workerSource) {
+  const receive = ({ source, data }) => {
+    if (source !== parent || data?.kind !== 'compare') return;
+    removeEventListener('message', receive);
+    const blob = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
+    const worker = new Worker(blob);
+    const finish = response => {
+      clearTimeout(timer);
+      worker.terminate();
+      URL.revokeObjectURL(blob);
+      parent.postMessage(response, '*');
+    };
+    const timer = setTimeout(() => finish({ error: 'Quick SQL exceeded the 8 second execution limit.' }), 8000);
+    worker.onmessage = ({ data }) => finish(data);
+    worker.onerror = event => finish({ error: event.message || 'The bundle could not run in the isolated worker.' });
+    worker.postMessage(data);
+  };
+  addEventListener('message', receive);
+}
+
+function runBundle(code, input) {
+  return new Promise((resolve, reject) => {
+    // The opaque frame gives the worker no site origin. Its policy also blocks network requests.
+    const frame = document.createElement('iframe');
+    frame.className = 'frame';
+    frame.title = 'Isolated Quick SQL runner';
+    frame.setAttribute('sandbox','allow-scripts');
+    const policy = "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";
+    const workerSource = '(' + workerMain.toString() + ')()';
+    frame.srcdoc = '<meta http-equiv="Content-Security-Policy" content="' + policy + '"><scr' + 'ipt>(' + sandboxMain.toString() + ')(' + JSON.stringify(workerSource) + ')</scr' + 'ipt>';
+    const timeout = setTimeout(() => finish({error:'The isolated runner timed out.'}), 10000);
+    const receive = ({ source, data }) => {
+      if (source === frame.contentWindow && data && (typeof data.sql === 'string' || typeof data.error === 'string')) finish(data);
+    };
+    function finish(result) {
+      clearTimeout(timeout);
+      removeEventListener('message', receive);
+      frame.remove();
+      if (result.error) reject(new Error(result.error));
+      else resolve(result);
+    }
+    addEventListener('message', receive);
+    frame.onload = () => frame.contentWindow.postMessage({kind:'compare',code,input}, '*');
+    document.body.append(frame);
+  });
+}
+
+function sqlLines(sql) {
+  return sql.split(/^-- Generated by Quick SQL/m, 1)[0].trim().split(/\r?\n/);
+}
+
+function normalizeAlignment(line) {
+  const indent = line.match(/^[ \t]*/)[0];
+  const content = line.slice(indent.length).replace(/('(?:''|[^'])*'|"(?:[^"]|"")*")|[ \t]+/g, (_, quoted) => quoted ?? ' ');
+  return indent + content.trimEnd();
+}
+
+function compareLines(left, right) {
+  const before = left.map(line => normalizeAlignment(line).trim());
+  const after = right.map(line => normalizeAlignment(line).trim());
+  if (before.length === after.length && before.every((line,i) => line === after[i])) return [new Set(),new Set()];
+  const width = after.length + 1;
+  // shortcut: keep the interactive diff bounded for very large generated data sets.
+  if ((before.length+1) * width > 650_000) return null;
+  const lengths = new Uint32Array((before.length+1)*width);
+  for (let i=before.length-1;i>=0;i--) {
+    for (let j=after.length-1;j>=0;j--) {
+      const at = i*width+j;
+      lengths[at] = before[i] === after[j] ? lengths[at+width+1]+1 : Math.max(lengths[at+width],lengths[at+1]);
+    }
+  }
+  const removed = new Set();
+  const added = new Set();
+  let i=0, j=0;
+  while (i<before.length || j<after.length) {
+    if (i<before.length && j<after.length && before[i]===after[j]) { i++; j++; }
+    else if (j===after.length || (i<before.length && lengths[(i+1)*width+j]>=lengths[i*width+j+1])) removed.add(i++);
+    else added.add(j++);
+  }
+  return [removed,added];
+}
+
+function renderSide(side, result, changes, kind) {
+  const meta = field(side + '-meta');
+  const failure = field(side + '-failure');
+  const code = field(side + '-sql');
+  const copy = field(side + '-copy');
+  const diagnostics = field(side + '-diagnostics');
+  meta.replaceChildren();
+  code.replaceChildren();
+  code.hidden = Boolean(result?.error);
+  failure.hidden = !result?.error;
+  failure.textContent = result?.error || '';
+  copy.disabled = !result?.sql;
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(result.sql); copy.textContent = 'Copied'; }
+    catch { copy.textContent = 'Copy failed'; }
+    setTimeout(() => copy.textContent = 'Copy SQL', 1400);
+  };
+  diagnostics.hidden = !result || Boolean(result.error);
+  if (!result || result.error) return;
+  if (result.url) {
+    const link = document.createElement('a');
+    link.href = result.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = result.title;
+    meta.append(link);
+  } else meta.textContent = result.title;
+  const fragment = document.createDocumentFragment();
+  for (const [index,line] of result.lines.entries()) {
+    const row = document.createElement('span');
+    row.className = 'line' + (changes?.has(index) ? ' ' + kind : '');
+    row.dataset.line = String(index + 1);
+    row.textContent = line || ' ';
+    fragment.append(row);
+  }
+  code.append(fragment);
+  diagnostics.querySelector('summary').textContent = result.diagnostics == null ? 'Diagnostics unavailable in this build' : result.diagnostics.length + ' Quick SQL diagnostics';
+  diagnostics.querySelector('ul').replaceChildren(...(result.diagnostics || []).map(item => {
+    const entry = document.createElement('li');
+    entry.textContent = (item.line ? 'Line ' + item.line + ' · ' : '') + item.message;
+    return entry;
+  }));
+  diagnostics.open = Boolean(result.diagnostics?.length);
+}
+
+for (const side of ['baseline','candidate']) {
+  const input = field(side + '-file');
+  const clear = field(side + '-clear');
+  input.addEventListener('change', () => {
+    const selected = Boolean(input.files.length);
+    field(side).readOnly = selected;
+    clear.disabled = !selected;
+    if (selected) input.closest('details').open = false;
+  });
+  clear.addEventListener('click', () => {
+    input.value = '';
+    input.dispatchEvent(new Event('change'));
+    input.closest('details').open = false;
+    field(side).focus();
+  });
+}
+
+field('shorthand').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
+    submitComparison();
+  }
+});
+
+field('compare').addEventListener('submit', async event => {
+  event.preventDefault();
+  const run = field('run');
+  const status = field('status');
+  const input = field('shorthand').value;
+  run.disabled = true;
+  field('results').setAttribute('aria-busy','true');
+  status.classList.remove('error');
+  status.textContent = 'Resolving refs and running Quick SQL…';
+  refCache.clear();
+
+  try {
+    const [baseline,candidate] = await Promise.all(['baseline','candidate'].map(async side => {
+      try {
+        const bundle = await getBundle(side);
+        const output = await runBundle(bundle.code, input);
+        return { ...output, title: bundle.title, url: bundle.url, lines: sqlLines(output.sql) };
+      } catch (error) {
+        return { error: error.message };
+      }
+    }));
+    const diff = !baseline.error && !candidate.error ? compareLines(baseline.lines,candidate.lines) : null;
+    renderSide('baseline',baseline,diff?.[0],'removed');
+    renderSide('candidate',candidate,diff?.[1],'added');
+    lastOutput = [baseline,candidate].map(result => result.lines?.map(normalizeAlignment).join('\n') || '');
+    diffModels?.forEach((model,index) => model.setValue(lastOutput[index]));
+    if (baseline.error || candidate.error) {
+      status.textContent = 'Comparison incomplete. Check the error below and retry.';
+      status.classList.add('error');
+    } else if (!diff) status.textContent = 'Output is too large to highlight differences. Both SQL results are available.';
+    else if (!diff[0].size && !diff[1].size) status.textContent = 'The generated SQL matches.';
+    else {
+      const [removed, added] = diff.map(changes => changes.size);
+      status.textContent = removed + (removed === 1 ? ' line removed · ' : ' lines removed · ') +
+        added + (added === 1 ? ' line added' : ' lines added');
+    }
+  } finally {
+    run.disabled = false;
+    field('results').setAttribute('aria-busy','false');
+  }
+});
+
+const refPicker = field('candidate-picker');
+const refMenu = field('ref-choices');
+const savedRefs = {
+  branches: ['main','2024/2/22','2024/4/12','2025/9/22','Issue90','dependabot/npm_and_yarn/vite-4.5.2','issue-21','issue-23','issues-25+','release_v1.2.13','star-schema','test-branch'],
+  pulls: [
+    { number: 91, title: 'Issues 70, 71, 77, 78, 86, 87, 88, 90' },
+    { number: 44, title: 'build(deps-dev): bump vite from 4.5.0 to 4.5.2' }
+  ]
+};
+let requestedRefList = false;
+
+async function listGitHubRefs(endpoint, params) {
+  const entries = [];
+  let page = 1;
+  let hasNext;
+  do {
+    const query = new URLSearchParams({ ...params, per_page: '100', page: String(page++) });
+    const response = await fetchResource('https://api.github.com/repos/oracle/quicksql/' + endpoint + '?' + query);
+    entries.push(...await response.json());
+    hasNext = (response.headers.get('link') || '').includes('rel="next"');
+  } while (hasNext);
+  return entries;
+}
+
+function renderRefChoices(branches, pulls) {
+  const current = field('candidate').value;
+  const groups = [
+    ['Open pull requests', pulls.map(item => ['#' + item.number, '#' + item.number + ' ' + item.title])],
+    ['Branches', branches.map(name => [name, name])]
+  ];
+  refMenu.replaceChildren();
+  for (const [title, items] of groups) {
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const list = document.createElement('ul');
+    if (items.length === 0) {
+      const item = document.createElement('li');
+      item.className = 'ref-menu-status';
+      item.textContent = 'No open pull requests';
+      list.append(item);
+    }
+    for (const [ref, label] of items) {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.ref = ref;
+      button.textContent = label;
+      if (ref === current) button.setAttribute('aria-current', 'true');
+      item.append(button);
+      list.append(item);
+    }
+    refMenu.append(heading,list);
+  }
+}
+
+async function refreshRefChoices() {
+  const status = field('ref-menu-status');
+  status.textContent = 'Refreshing GitHub refs…';
+  const [branches, pulls] = await Promise.allSettled([
+    listGitHubRefs('branches', {}),
+    listGitHubRefs('pulls', { state: 'open' })
+  ]);
+  const liveBranches = branches.status === 'fulfilled';
+  const livePulls = pulls.status === 'fulfilled';
+  // Keep the list stable if the user started navigating before the request finished.
+  if (!refMenu.contains(document.activeElement)) {
+    renderRefChoices(liveBranches ? branches.value.map(branch => branch.name) : savedRefs.branches,
+      livePulls ? pulls.value : savedRefs.pulls);
+  } else {
+    refPicker.addEventListener('toggle', function updateWhenClosed() {
+      if (refPicker.open) return;
+      refPicker.removeEventListener('toggle',updateWhenClosed);
+      renderRefChoices(liveBranches ? branches.value.map(branch => branch.name) : savedRefs.branches,
+        livePulls ? pulls.value : savedRefs.pulls);
+    });
+  }
+  if (liveBranches && livePulls) status.textContent = 'oracle/quicksql';
+  else if (liveBranches) status.textContent = 'Live branches · saved pull requests (Dec 10, 2026)';
+  else if (livePulls) status.textContent = 'Saved branches (Dec 10, 2026) · live pull requests';
+  else status.textContent = 'Saved refs (Dec 10, 2026) · GitHub unavailable';
+}
+
+renderRefChoices(savedRefs.branches,savedRefs.pulls);
+refPicker.addEventListener('toggle', () => {
+  if (!refPicker.open) return;
+  if (!requestedRefList) {
+    requestedRefList = true;
+    refreshRefChoices();
+  }
+  for (const button of refMenu.querySelectorAll('[data-ref]')) {
+    if (button.dataset.ref === field('candidate').value) button.setAttribute('aria-current','true');
+    else button.removeAttribute('aria-current');
+  }
+});
+refMenu.addEventListener('click', event => {
+  const choice = event.target.closest('button[data-ref]');
+  if (!choice) return;
+  if (field('candidate-file').files.length) field('candidate-clear').click();
+  field('candidate').value = choice.dataset.ref;
+  refPicker.open = false;
+  field('candidate').focus();
+});
+refPicker.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    refPicker.open = false;
+    refPicker.querySelector('summary').focus();
+  }
+});
+document.addEventListener('pointerdown', event => {
+  if (refPicker.open && !refPicker.contains(event.target)) refPicker.open = false;
+});
+
+mountEditors().catch(error => console.warn('Monaco unavailable. Using the built-in editor.', error));
+</script>
+</body>
+</html>
