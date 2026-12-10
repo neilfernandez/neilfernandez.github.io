@@ -162,13 +162,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
       <div class="pane-head"><div><h2 class="pane-title" id="source-title">input.qsql</h2><p id="input-help">⌘/Ctrl+Enter to compare</p></div><button type="button" id="share" aria-live="polite">Copy demo link</button></div>
       <div class="editor-area">
         <div id="source-editor" class="editor-mount" hidden></div>
-        <textarea id="shorthand" aria-label="Quick SQL shorthand" aria-describedby="input-help" spellcheck="false" wrap="off">venues
-  name vc80 /nn
-
-concerts
+        <textarea id="shorthand" aria-label="Quick SQL shorthand" aria-describedby="input-help" spellcheck="false" wrap="off">concerts
   title vc120 /nn
   show_date date
-  venue_id /fk venues /nn</textarea>
+  venue_id /fk venues /nn
+
+venues
+  name vc80 /nn</textarea>
       </div>
     </section>
     <section class="output-pane" id="results" aria-label="Generated SQL comparison">
@@ -211,6 +211,8 @@ let lastOutput = ['', ''];
 async function loadDemo() {
   const query = new URLSearchParams(location.search);
   const fragment = new URLSearchParams(location.hash.slice(1));
+  const hasDemo = ['input', 'base', 'compare'].some(key => fragment.has(key) || query.has(key)) || query.has('file');
+  const autoRun = query.has('run') ? query.get('run') === '1' : hasDemo;
   for (const [key, id] of [['base', 'baseline'], ['compare', 'candidate']]) {
     const ref = fragment.get(key) ?? query.get(key);
     if (ref !== null) field(id).value = ref;
@@ -220,9 +222,9 @@ async function loadDemo() {
   const text = fragment.get('input') ?? query.get('input');
   if (text !== null) {
     input.value = text;
-    return;
+    return autoRun;
   }
-  if (!query.has('file')) return;
+  if (!query.has('file')) return autoRun;
 
   input.value = '';
   input.readOnly = true;
@@ -240,9 +242,11 @@ async function loadDemo() {
     if (/text\/html/i.test(response.headers.get('content-type') || '')) throw new Error('Use the raw text file URL.');
     input.value = await response.text();
     status.textContent = 'Example loaded.';
+    return autoRun;
   } catch (error) {
     status.textContent = 'Could not load the example. ' + (error instanceof TypeError ? 'Check the URL and whether the host allows cross-origin reads.' : error.message);
     status.classList.add('error');
+    return false;
   } finally {
     input.readOnly = false;
     field('run').disabled = field('share').disabled = false;
@@ -804,7 +808,10 @@ document.addEventListener('pointerdown', event => {
   if (refPicker.open && !refPicker.contains(event.target)) refPicker.open = false;
 });
 
-loadDemo().then(mountEditors).catch(error => console.warn('Monaco unavailable. Using the built-in editor.', error));
+loadDemo().then(autoRun => {
+  mountEditors().catch(error => console.warn('Monaco unavailable. Using the built-in editor.', error));
+  if (autoRun) submitComparison();
+});
 </script>
 </body>
 </html>
